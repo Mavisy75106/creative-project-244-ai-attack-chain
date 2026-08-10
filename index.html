@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>AI Cyber Attack Chain Visualizer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#c8d6e5;font-family:'Courier New',monospace;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh}
+#header{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:#0d1320;border-bottom:1px solid #1a2744;z-index:10}
+#header h1{font-size:14px;color:#00e5ff;letter-spacing:2px;text-transform:uppercase}
+#header .meta{font-size:10px;color:#5a6a7a}
+#tabs{display:flex;background:#0d1320;border-bottom:1px solid #1a2744}
+.tab{padding:10px 18px;font-size:11px;cursor:pointer;color:#5a6a7a;border-bottom:2px solid transparent;transition:all .3s;text-transform:uppercase;letter-spacing:1px;user-select:none}
+.tab:hover{color:#8a9aaa}
+.tab.active{color:#00e5ff;border-bottom-color:#00e5ff}
+#canvas-wrap{flex:1;position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;top:12px;right:12px;background:rgba(10,14,23,.85);border:1px solid #1a2744;padding:10px 14px;font-size:10px;border-radius:4px;pointer-events:none}
+#hud div{margin:3px 0}
+#hud .label{color:#5a6a7a}
+#hud .val{color:#00e5ff}
+#hud .warn{color:#ff4488}
+#log{position:absolute;bottom:12px;left:12px;right:12px;max-height:80px;overflow-y:auto;background:rgba(10,14,23,.85);border:1px solid #1a2744;padding:8px 12px;font-size:10px;border-radius:4px;z-index:5}
+#log div{margin:1px 0;color:#5a6a7a}
+#log .evt{color:#00e5ff}
+#log .atk{color:#ff4488}
+#log .ok{color:#44ff88}
+#swipe-hint{text-align:center;padding:4px;font-size:10px;color:#3a4a5a;position:absolute;bottom:90px;left:0;right:0;pointer-events:none;transition:opacity 1s}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="header">
+<div><h1>⬡ AI Cyber Attack Chain</h1><div class="meta">Gym Website Breach — Aug 10, 2026 | First Autonomous AI Hack</div></div>
+<div class="meta" style="text-align:right">4-Mode Canvas: Radar / Chain / Network / Scanner</div>
+</div>
+<div id="tabs">
+<div class="tab active" data-mode="radar">Attack Radar</div>
+<div class="tab" data-mode="chain">Attack Chain</div>
+<div class="tab" data-mode="network">Target Network</div>
+<div class="tab" data-mode="scanner">Defense Scanner</div>
+</div>
+<div id="canvas-wrap">
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<div id="log"></div>
+<div id="swipe-hint">← 滑動切換模式 →</div>
+</div>
+</div>
+<script>
+(function(){
+'use strict';
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+let W,H,mode='radar',dpr=window.devicePixelRatio||1;
+let t=0,particles=[],nodes=[],edges=[],events=[],logEntries=[];
+let mouseX=-1,mouseY=-1,swipeDir=0;
+const PRNG_STATE=[42,1024,31337];
+function rng(){PRNG_STATE[0]=(PRNG_STATE[0]*1664525+1013904223)>>>0;PRNG_STATE[1]=(PRNG_STATE[1]*214013+2531011)>>>0;PRNG_STATE[2]=(PRNG_STATE[2]*2654435761+0)>>>0;return((PRNG_STATE[0]+PRNG_STATE[1]+PRNG_STATE[2])>>>0)/4294967296}
+function rngRange(a,b){return a+rng()*(b-a)}
+function rngInt(a,b){return Math.floor(rngRange(a,b+1))}
+function rngPick(arr){return arr[rngInt(0,arr.length-1)]}
+function hsl(h,s,l,a){a=a!==undefined?'a':'1';return`hsla(${h},${s}%,${l}%,${a})`}
+function resize(){const r=canvas.parentElement.getBoundingClientRect();W=r.width;H=r.height;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+window.addEventListener('resize',resize);resize();
+const MODES=['radar','chain','network','scanner'];
+const TABS=document.querySelectorAll('.tab');
+TABS.forEach(t=>{t.addEventListener('click',()=>{switchMode(t.dataset.mode)})});
+function switchMode(m){if(m===mode||!MODES.includes(m))return;mode=m;TABS.forEach(b=>b.classList.toggle('active',b.dataset.mode===m));spawnModeParticles();updateHUD();addLog('mode_switched',`切換至 ${m==='radar'?'Attack Radar':m==='chain'?'Attack Chain':m==='network'?'Target Network':'Defense Scanner'} 模式`)
+}
+let touchX=0,touchY=0;
+canvas.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX;touchY=e.touches[0].clientY},{passive:true});
+canvas.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-touchX;const dy=e.changedTouches[0].clientY-touchY;if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>40){const dir=dx<0?1:-1;switchMode(MODES[(MODES.indexOf(mode)+dir+4)%4])}},{passive:true});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='d')switchMode(MODES[(MODES.indexOf(mode)+1)%4]);if(e.key==='ArrowLeft'||e.key==='a')switchMode(MODES[(MODES.indexOf(mode)-1+4)%4])});
+canvas.addEventListener('mousemove',e=>{const r=canvas.getBoundingClientRect();mouseX=e.clientX-r.left;mouseY=e.clientY-r.top});
+canvas.addEventListener('mouseleave',()=>{mouseX=-1;mouseY=-1});
+function addLog(type,msg){const el=document.getElementById('log');const c=type==='attack'?'atk':type==='success'?'ok':'evt';el.innerHTML=`<div class="${c}">[${new Date().toLocaleTimeString()}] ${msg}</div>`+el.innerHTML;logEntries.push({t:Date.now(),type,c,msg});if(logEntries.length>50)logEntries.shift()}
+function updateHUD(){const h=document.getElementById('hud');if(mode==='radar'){h.innerHTML='<div><span class="label">Attack Surface:</span> <span class="val">4 vectors</span></div><div><span class="label">AI Tools:</span> <span class="val">8 loaded</span></div><div><span class="label">Threat:</span> <span class="warn">HIGH</span></div><div><span class="label">Elapsed:</span> <span class="val">'+(t*0.5).toFixed(1)+'s</span></div>'}else if(mode==='chain'){const steps=['Recon','Port Scan','Exploit','Shell','Data Exfil','Persist'];const cur=Math.min(Math.floor(t/3),steps.length);h.innerHTML='<div><span class="label">Attack Stage:</span> <span class="warn">'+(cur<steps.length?steps[cur]:'COMPLETE')+'</span></div><div><span class="label">Progress:</span> <span class="val">'+Math.min(cur*25,100)+'%</span></div><div><span class="label">AI Confidence:</span> <span class="val">'+(92+Math.floor(rng()*8))+'%</span></div>'}else if(mode==='network'){h.innerHTML='<div><span class="label">Nodes:</span> <span class="val">'+nodes.length+'</span></div><div><span class="label">Exposed:</span> <span class="warn">'+nodes.filter(n=>n.explored).length+'</span></div><div><span class="label">Vulns:</span> <span class="warn">5 critical</span></div><div><span class="label">Scan:</span> <span class="val">active</span></div>'}else{h.innerHTML='<div><span class="label">Scanner:</span> <span class="val">● active</span></div><div><span class="label">Hits:</span> <span class="warn">17/17</span></div><div><span class="label">Missed:</span> <span class="val">'+particles.filter(p=>p.missed).length+'</span></div><div><span class="label">Defenses:</span> <span class="warn">BYPASS</span></div>'}}
+function initParticles(){particles=[];for(let i=0;i<120;i++){const a=rng()*Math.PI*2;particles.push({x:W/2+Math.cos(a)*300,y:H/2+Math.sin(a)*300,vx:Math.cos(a)*rng()*0.5,vy:Math.sin(a)*rng()*0.5,l:rng()*200,ml:200,h:rngRange(180,240),s:rng()*1.5+0.5})}}
+function spawnModeParticles(){if(mode==='chain')initChainParticles();else if(mode==='network')initNetworkNodes();else initParticles()}
+function initChainParticles(){particles=[];const steps=['RECON','PORT SCAN','EXPLOIT','SHELL','EXFIL','PERSIST'];const colors=['#4488ff','#44aaff','#00e5ff','#00ff88','#ffaa00','#ff4488'];for(let s=0;s<steps.length;s++){for(let i=0;i<8;i++){particles.push({sx:(s+0.5)/steps.length*W,sy:H/2,tx:(s+1)/steps.length*W,tH:H,step:s,prog:rng(),phase:rng()*Math.PI*2,c:colors[s],sz:rng()*2+1,active:false,trigger:0})}}}
+function initNetworkNodes(){nodes=[];const types=['web','db','cache','api','mail','auth','cdn','monitor','proxy','loadbal'];const cx=W/2,cy=H/2;for(let i=0;i<types.length;i++){const angle=i/types.length*Math.PI*2;const dist=100+rng()*150;nodes.push({x:cx+Math.cos(angle)*dist,y:cy+Math.sin(angle)*dist,vx:0,vy:0,type:types[i],explored:0,exploit:0,connections:[],h:200+i*10,s:8+rng()*8})}edges=[];for(let i=0;i<nodes.length;i++){for(let j=i+1;j<nodes.length;j++){if(rng()>0.5){edges.push({a:i,b:j,strength:rng(),flow:rng()})}}}}
+spawnModeParticles();
+function drawGrid(){ctx.strokeStyle='#111828';ctx.lineWidth=0.5;for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}}
+function drawRadialGlow(cx,cy,r){const g=ctx.createRadialGradient(cx,cy,0,cx,cy,r);g.addColorStop(0,'rgba(0,229,255,0.06)');g.addColorStop(1,'rgba(0,229,255,0)');ctx.fillStyle=g;ctx.fillRect(cx-r,cy-r,r*2,r*2)}
+function drawRadarChart(cx,cy,R){const labels=['Recon','Exploit','Pivot','Exfil'];const values=[0.9,0.75,0.6,0.85];const angles=labels.map((_,i)=>-Math.PI/2+i*Math.PI*2/labels.length);ctx.save();ctx.strokeStyle='#1a2744';ctx.lineWidth=1;for(let ring=1;ring<=5;ring++){ctx.beginPath();for(let i=0;i<=labels.length;i++){const a=angles[i%labels.length];const r=R*ring/5;ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r)}ctx.stroke()}for(let i=0;i<labels.length;i++){const a=angles[i];ctx.strokeStyle='#1a2744';ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);ctx.stroke()}ctx.fillStyle='rgba(0,229,255,0.1)';ctx.beginPath();for(let i=0;i<=labels.length;i++){const a=angles[i%labels.length];const r=R*values[i%labels.length];const px=cx+Math.cos(a)*r;const py=cy+Math.sin(a)*r;i===0?ctx.moveTo(px,py):ctx.lineTo(px,py)}ctx.fill();ctx.strokeStyle='#00e5ff';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<=labels.length;i++){const a=angles[i%labels.length];const r=R*values[i%labels.length];const px=cx+Math.cos(a)*r;const py=cy+Math.sin(a)*r;i===0?ctx.moveTo(px,py):ctx.lineTo(px,py)}ctx.stroke();for(let i=0;i<labels.length;i++){const a=angles[i];const r=R*values[i];const px=cx+Math.cos(a)*r;const py=cy+Math.sin(a)*r;ctx.fillStyle='#00e5ff';ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();ctx.fillStyle='#8a9aaa';ctx.font='11px Courier New';ctx.textAlign='center';ctx.fillText(labels[i],cx+Math.cos(a)*(R+20),cy+Math.sin(a)*(R+20))}}
+function drawAttackChain(){ctx.save();ctx.strokeStyle='#1a2744';ctx.lineWidth=2;const steps=['RECON','PORT SCAN','EXPLOIT','SHELL','DATA EXFIL','PERSIST'];const colors=['#4488ff','#44aaff','#00e5ff','#00ff88','#ffaa00','#ff4488'];const stepW=W/(steps.length+1);const cx=W/2;ctx.font='12px Courier New';ctx.textAlign='center';for(let i=0;i<steps.length;i++){const x=stepW*(i+1);const y=H/2;const active=Math.floor(t/3)<=i;const alpha=active?0.4:0.08;ctx.fillStyle=hsl(0,0,20,alpha);ctx.fillRect(x-40,y-25,80,50);ctx.strokeStyle=active?colors[i]:'#1a2744';ctx.lineWidth=active?2:1;ctx.strokeRect(x-40,y-25,80,50);ctx.fillStyle=active?'#fff':'#5a6a7a';ctx.fillText(steps[i],x,y+4);if(i<steps.length-1){ctx.strokeStyle='#1a2744';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+40,y);ctx.lineTo(stepW*(i+2)-40,y);ctx.stroke();const ax=stepW*(i+2)-40-15;if(active){ctx.fillStyle=colors[i];ctx.beginPath();ctx.moveTo(ax,y-5);ctx.lineTo(ax+10,y);ctx.lineTo(ax,y+5);ctx.fill()}}const prog=Math.min(Math.max(Math.floor(t/3),0),steps.length-1);if(prog===i){const pulse=0.5+Math.sin(t*4)*0.3;ctx.shadowColor=colors[i];ctx.shadowBlur=20*pulse;ctx.fillStyle=colors[i]+'33';ctx.beginPath();ctx.arc(x,y,60,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0}}const attackPulse=Math.floor(t/3);if(attackPulse<steps.length){const px=stepW*(attackPulse+1);const py=H/2+Math.sin(t*6)*5;ctx.fillStyle=colors[attackPulse];ctx.shadowColor=colors[attackPulse];ctx.shadowBlur=15;ctx.beginPath();ctx.arc(px,py,6,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0}ctx.restore()}
+function drawNetwork(){nodes.forEach((n,i)=>{n.x+=n.vx;n.y+=n.vy;n.vx*=0.95;n.vy*=0.5;const repel=mode==='network'?0.3:0.1;nodes.forEach((m,j)=>{if(i===j)return;const dx=n.x-m.x;const dy=n.y-m.y;const d=Math.sqrt(dx*dx+dy*dy)+1;const f=50*repel/d;d.vx+=dx*f;d.vy+=dy*f});const cx=W/2;const cy=H/2;const dx=n.x-cx;const dy=n.y-cy;const d=Math.sqrt(dx*dx+dy*dy);if(d>1){const f=0.05;n.vx-=dx/d*f;n.vy-=dy/d*f}});nodes.forEach((n,i)=>{n.held=false});edges.forEach(e=>{const dx=nodes[e.a].x-nodes[e.b].x;const dy=nodes[e.a].y-nodes[e.b].y;const d=Math.sqrt(dx*dx+dy*dy);if(d<150){nodes[e.a].vx+=dx/d*0.5;nodes[e.a].vy+=dy/d*0.5;nodes[e.b].vx-=dx/d*0.5;nodes[e.b].vy-=dy/d*0.5}});ctx.save();edges.forEach(e=>{const a=nodes[e.a],b=nodes[e.b];ctx.strokeStyle='#1a2744';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();if(e.strength>0.7){ctx.strokeStyle='#00e5ff33';ctx.lineWidth=0.5;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}});nodes.forEach((n,i)=>{const pulse=0.8+Math.sin(t*2+i)*0.2;ctx.shadowColor=n.h>190?'#00e5ff':'#ff4488';ctx.shadowBlur=10*pulse;ctx.fillStyle=n.h>190?'#00e5ff':'#ff4488';ctx.beginPath();ctx.arc(n.x,n.y,n.s*pulse,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#5a6a7a';ctx.font='9px Courier New';ctx.textAlign='center';ctx.fillText(n.type,n.x,n.y+n.s+14)});ctx.restore()}
+function drawScanner(){ctx.save();const scanX=(t*80)%W;ctx.strokeStyle='rgba(0,229,255,0.15)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(scanX,0);ctx.lineTo(scanX,H);ctx.stroke();ctx.fillStyle='rgba(0,229,255,0.03)';ctx.fillRect(scanX-30,0,60,H);ctx.fillStyle='rgba(0,229,255,0.4)';ctx.fillRect(scanX-1,0,2,H);particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>W)p.vx*=-1;if(p.y<0||p.y>H)p.vy*=-1;p.x=Math.max(0,Math.min(W,p.x));p.y=Math.max(0,Math.min(H,p.y));const dist=Math.abs(p.x-scanX);if(dist<30){p.missed=Math.random()>0.7;ctx.fillStyle=p.missed?'rgba(255,68,136,0.6)':'rgba(0,229,255,0.4)'}else{p.missed=false;ctx.fillStyle='rgba(0,229,255,0.15)'}ctx.beginPath();ctx.arc(p.x,p.y,p.s,0,Math.PI*2);ctx.fill()});if(Math.random()<0.02){addLog('attack',`Scanner @ ${scanX.toFixed(0)}px — ${Math.random()>0.5?'DETECTED':'BY-PASS'} exploit vector`)}ctx.restore()}
+function drawAmbient(){particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.l--;const alpha=p.l/p.ml*0.3;p.x=(p.x+W*0.5)%(W*2)-W*0.5;p.y=(p.y+H*0.5)%(H*2)-H*0.5;ctx.fillStyle=hsl(p.h,70,50,alpha);ctx.beginPath();ctx.arc(p.x,p.y,p.s,0,Math.PI*2);ctx.fill()})}
+function drawAttackRadar(){ctx.save();const cx=W/2,cy=H/2;drawRadialGlow(cx,cy,250);drawRadarChart(cx,cy,150);const cx2=cx;const cy2=cy+200;const tools=['Cursor','Claude Code','GPT-4o','Custom Script'];const toolColors=['#00e5ff','#44ff88','#ffaa00','#4488ff'];ctx.font='10px Courier New';ctx.textAlign='center';tools.forEach((tool,i)=>{const angle=-Math.PI/2+i*(Math.PI*2/tools.length);const r=180+Math.sin(t*2+i)*10;const px=cx2+Math.cos(angle)*r;const py=cy2+Math.sin(angle)*r;const pulse=0.5+Math.sin(t*3+i)*0.5;ctx.fillStyle=toolColors[i]+'44';ctx.beginPath();ctx.arc(px,py,20,0,Math.PI*2);ctx.fill();ctx.strokeStyle=toolColors[i];ctx.lineWidth=1;ctx.beginPath();ctx.arc(px,py,20,0,Math.PI*2);ctx.stroke();ctx.fillStyle=toolColors[i];ctx.fillText(tool,px,py+4);ctx.fillStyle=toolColors[i];ctx.shadowColor=toolColors[i];ctx.shadowBlur=8*pulse;ctx.beginPath();ctx.arc(px,py,3,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0});const angle2=-Math.PI/2+Math.PI*2/tools.length*0.5;const r2=180+Math.sin(t*3)*20;ctx.strokeStyle='rgba(255,68,136,0.3)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx2,cy2);ctx.lineTo(cx2+Math.cos(angle2)*r2,cy2+Math.sin(angle2)*r2);ctx.stroke();ctx.restore()}
+function animate(ts){t=ts/1000;ctx.fillStyle='#0a0e17';ctx.fillRect(0,0,W,H);drawGrid();if(mode==='radar')drawAttackRadar();else if(mode==='chain')drawAttackChain();else if(mode==='network')drawNetwork();else if(mode==='scanner')drawScanner();drawAmbient();if(Math.random()<0.03&&mode==='chain')addLog('attack','AI selector: '+rngPick(['npx @anthropic-ai/claude-code','-x python exploit.py','curl -X POST','wasm module load']));if(Math.random()<0.02&&mode==='network')addLog('attack','Vulnerability scan: '+rngPick(['CVE-2026-31337','SQL injection','XSS payload','Auth bypass','#4488ff']));if(Math.random()<0.01&&mode==='scanner')addLog('success','Defense triggered: '+rngPick(['Rate limiter activated','WAF rule matched','Captcha challenge','IP flagged']));updateHUD();requestAnimationFrame(animate)}
+setTimeout(()=>{document.getElementById('swipe-hint').style.opacity='0'},5000);
+addLog('attack','AI assistant initiated gym website attack');
+addLog('attack','Selected tools: Claude Code + Cursor');
+addLog('attack','Target: local-gym-members.example.com');
+updateHUD();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
